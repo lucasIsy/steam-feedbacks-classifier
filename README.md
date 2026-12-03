@@ -1,93 +1,112 @@
-![fluxograma](assets/Fluxograma.jpeg)
-
 # Introdução
-Converter milhares de feedbacks em informações estratégicas é um gargalo para qualquer área que dependa de atualizações constantes. A complexidade de lidar com esses textos é a principal razão dos desenvolvedores de jogos não conseguirem utilizar a Steam, a maior plataforma de jogos do mundo, como fonte de dados.
 
-A arquitetura de dados criada resolveu esse problema com base em 3 pilares(filtragem, fragmentação e classificação) através da união do tradicional fluxo ELT com IA, embeddings e RAG, automatizando a entrega de dados estratégicos para jogos em desenvolvimento.
+A arquitetura de dados criada transforma reviews de jogadores(texto) em dados estruturados, permitindo que os desenvolvedores de jogos possam monitorar a opinião da comunidade e desenvolver atualizações mais certeiras.
 
-> *O projeto também aborda estratégias para reduzir custos com BigQuery, Gemini 3.1 e criação de inferência em lote global.* 
+> Os conteúdos aqui não valem apenas para jogos ou reviews da Steam, mas toda área que dependa de analisar o feedbacks dos usuários para evoluir.
 
-## Por que tratar as reviews da Steam são um pesadelo?
-A plataforma permite um estilo livre na criação de reviews, isso significa que o usuário pode escrever o que quiser, da forma que achar melhor e enviar. Por causa dessa liberdade, era esperado problemas comuns de linguagem informal(erros de gramática, gírias e etc.), mas no caso da Steam é necessário estar preparado para lidar com conteúdos extremamente problemáticos, que vão desde emojis, conteúdo sexual, discurso de ódio até apologia a grupos terroristas.
+# O Grande Problema da Steam
+Pelo fato dos jogadores escreverem suas reviews em um formato livre, o que é encontrado na prática é uma imensidão de conteúdos de baixo valor sendo parte deles extremamente nocivos. A tabela abaixo mostra alguns exemplos.
 
-> A complexidade de ignorar esses problemas e extrair apenas as reviews úteis é o que força os desenvolvedores a encontrarem outros meios para receber feedbacks, deixando a Steam de lado.
+> Mesmo na era das IAs, a complexidade de automatizar esse processo garantindo segurança e eficiencia, faz as empresas e devs optarem pelos seus próprios meios para receber feedbacks.
 
-|Ruídos|Complexidade|Soluções|Lado negativo|
-|---|---|---|---|
-|EMOJIS|Fácil|SQL + REGEX|Custo Computacional|
-|Sentimentos genéricos(bom, ruim...)|Fácil|SQL + REGEX|Custo Computacional|
-|ASCII ART(simples e complexa)|Média|SQL + REGEX|Custo Computacional|
-|Assuntos aleatórios|ALTA|PROMPT + LLM|Inferência, falsos positivos, tokens, prompt e modelo|
-|Reclamações/Problemas sem causador|ALTA|PROMPT + LLM|Inferência, falsos positivos, tokens, prompt e modelo|
-|Copy Pastas|MÁXIMA|PROMPT + LLM|Inferência, falsos positivos, tokens, prompt e modelo|
-|Spam de caracteres espaçados|MÁXIMA|INDEFINIDO|Alto custo computacional sem garantias de sucesso|
-|Conteúdos nocivos|MÁXIMA|INDEFINIDO|Risco aos termos de serviços da IA|
+| Anomalias | O que foi encontrado | Risco |
+| :--- | :--- | :--- |
+| **Conteúdo que viola termos de serviço (ToS)** | **termos que envolvem de menores de idade, racismo, ameaças, apologia a grupos terroristas +++** | **Bloqueio imediato nas APIs de IA e banimento em cloud (AWS, GCP)** |
+| Spam complexo | o jogo é muito bom 123456 mas o que 312342850 deixa 2932a desejar é @#%$ 19231 | Demanda estratégia, mas não é 100% garantido que todos serão removidos |
+| Spam simples | asdfjsadifjsidjfias | Pode sair com filtragem básica |
+| Caracteres especiais | `[b][/b]`, `<div></div>`, `**markdown**` | Pode sair com filtragem básica |
+| Imagens ASCII | ⠀⠀⢀⣀⠤⠿⢤⢖⡆⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀<br>⡔⢩⠂⠀⠒⠗⠈⠀⠉⠢⠄⣀⠠⠤⠄⠒⢖⡒⢒⠂⠤⢄⠀⠀⠀⠀<br>⠇⠤⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠀⠀⠈⠀⠈⠈⡨⢀⠡⡪⠢⡀⠀<br>⠈⠒⠀⠤⠤⣄⡆⡂⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠢⠀⢕⠱⠀<br>⠀⠀⠀⠀⠀⠈⢳⣐⡐⠐⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠀⠁⠇<br>⠀⠀⠀⠀⠀⠀⠀⠑⢤⢁⠀⠆⠀⠀⠀⠀⠀⢀⢰⠀⠀⠀⡀⢄⡜⠀<br>⠀⠀⠀⠀⠀⠀⠀⠀⠘⡦⠄⡷⠢⠤⠤⠤⠤⢬⢈⡇⢠⣈⣰⠎⠀⠀<br>⠀⠀⠀⠀⠀⠀⠀⠀⠀⣃⢸⡇⠀⠀⠀⠀⠀⠈⢪⢀⣺⡅⢈⠆⠀⠀<br>⠀⠀⠀⠀⠀⠀⠀⠶⡿⠤⠚⠁⠀⠀⠀⢀⣠⡤⢺⣥⠟⢡⠃⠀⠀⠀<br>⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠉⠉⠀⠀⠀⠀⠀⠀⠀⠀ | Pode sair com filtragem básica |
+| Emojis | Meu amigo na forma de mímico é um idiota 🤡📦💀😂 | Pode sair com filtragem básica |
+| Ruído | `.`, `./@`, `........`, `123456789` | Pode sair com filtragem básica |
 
-# Engenharia de dados + IA: os 3 pilares
-
-<br>
-<p align="center">
-  <img src="assets/3-pilares.svg" alt="Exemplos" width="100%">
-</p>
-
-## Filtragem(maior redutor de custos com IA)
-O objetivo é garantir que **apenas dados úteis** avancem para as próximas etapas, que envolvem custos com IA(Gemini 3.1) e embeddings, por isso foi dividida em duas partes: 
-* **Corte + Regex**: remove conteúdos baseados no tamanho da review(caracteres e espaços) antes e depois do regex, garantindo que apenas letras e pontuação permitida avancem - não gastar tokens processando imagens ascii ou emojis.
-* **Classificação booleana**: determina se a review possui algum conteúdo relevante para o desenvolvimento do jogo com base em critérios estipulados e output definido(prompt).
-
-> Quanto mais eficiente for as técnicas de filtragem, menor será o gasto com tokens e embeddings, mas do contrário, as etapas posteriores vão gastar mais e a qualidade nos dados estará comprometida.
+# As 3 partes da Arquitetura
+Para facilitar o entendimento dos problemas resolvidos, trade-offs e objetivos, o projeto foi dividido em três partes: filtragem, fragmentação e classificação. 
 
 <p align="center">
-  <img src="assets/Exemplo-filtro-2.svg" alt="Exemplos" width="100%">
+  <img alt="Fluxograma" src="assets/Fluxograma.jpeg" width="830">
 </p>
 
-*⚠ Está sendo estudado o uso de embeddings para remover conteúdos aleatórios/nocivos.*
+### Filtragem:
 
-## Fragmentação
-**Objetivo Final:** Permitir que o desenvolvedor possa selecionar um topico e descobrir rapidamente quais problemas são recorrentes
-
-**Problema:** 
-1. As reviews podem falar sobre um ou mais assuntos, não necessariamente sobre o mesmo tema.
-2. Problemas recorrentes nascem de fatos recorrentes, então vão existir reviews sobre o mesmo assunto, mas escritas de formas diferentes.
-
-**Solução:**
-1. Isolar cada fato em um fragmento de review independente com sua classe e Topicos - colunas para facilitar o agrupamento, filtragem SQL e metadados de VectorDB.
-2. Fazer com que relatos iguais, mas escritos de formas diferentes tenham resumos parecidos - **O mesmo fato gera resumos semanticamente próximos**
-
-**Observação**
-O resumo estratégico é o coração da etapa de classificação, pois ele é a base para a geração dos embeddings e herança por similaridade semântica. Porém, o desempenho da classificação pode mudar drasticamente se a criação desses resumos não forem bem definidas no prompt, além do tamanho dos vetores e modelo utilizado.
-
-<br>
+Essa etapa garante três pontos:
+1. Não sofrer banimento ou restrições das APIs
+2. Garantir que apenas conteúdo útil avance para a etapa de fragmentação
+    - Modelo de Decisão(Gemini, OpenAI, JEV, etc)
+    - Testes de acertividade + evolução do prompt utilizando erros e contexto
+3. Barrar a maior parte dos problemas de linguagem natural, economizando tokens e diminuindo o tempo de inferência.
 
 <p align="center">
-  <img src="assets/Exemplo-fragmentacao-1.svg" alt="Exemplos" width="80%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/filtragem-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="assets/filtragem-light.webp">
+    <img alt="Fluxo de filtragem: Extração, Não inferência, Inferência (Gemini Decisions) e Fragmentação" src="assets/filtragem-light.webp" width="830">
+  </picture>
 </p>
 
-## Classificação
-Com a fragmentação, problemas recorrentes geram resumos semelhantes(o mesmo causador), o que permite separar o que é conhecido do desconhecido através da distância semântica. Cada fragmento deve filtrar o vectorDB e trazer apenas os candidatos que vão de acordo com sua classe e topico,evitando comparar um bug de performance com uma insatisfação sobre a falta de transparência com o jogo. 
+## [Funil de Filtragem e Resultados](https://drive.google.com/drive/folders/1a2B3c4D5e6F7g8H9i0J_resultados-decisions)
 
-> Partindo dessa premissa, fragmentos próximos aos que existem no vectorDB são marcados como conhecidos e vão direto pra gold, mas os desconhecidos vão para a fila de RAG.
+| Estágio | *Mimesis* | *GTA V* |
+| :--- | :--- | :--- |
+| **Base** | `3.756` reviews | `893.039` reviews |
+| **Filtragem base** | `-1.870` (`49,8%` retirados) | `-674.963` (`75,6%` retirados) |
+| **Moderação local** | `-38` (`1,0%` retirados) | `-2.649` (`0,3%` retirados) |
+| **Base final** | `1.848` reviews | `215.427` reviews |
+| **Economia antes do decisions 1** | **`2.083.223` tokens** | **`738.305.893` tokens** |
+| **Decisions 1** | `-320` (`17,3%`) · `1.192` aprovadas (`64,5%`) | — |
+| **Decisions 2** | `107` recuperadas · `-229` descartadas | — |
+| **Aprovadas (Fragmentação)** | **`1.299` reviews (`34,6%` da base)** | — |
 
-<br>
+---
+
+### Desempenho dos Classificadores (*Mimesis*)
+
+| Estágio | Observação | Desempenho |
+| :--- | :--- | :--- |
+| **Decisions 1 (`C1`)** | Sem contexto + testes e evolução dos prompts | `99,18%` de assertividade e `81,8%` de autonomia |
+| **Decisions 2 (`Decisions v1`)** | Com contexto + testes e evolução dos prompts | `97,1%` restaurados |
+
+[Por que utilizei o Decisions ao invés de uma LLM comum?](https://drive.google.com/drive/folders/1a2B3c4D5e6F7g8H9i0J_resultados-decisions)
+
+## Fragmentação:
+Para a classificação funcionar de forma eficiente, é necessário tornar cada fato relatado na review em fragmentos independente.
 
 <p align="center">
-  <img src="assets/Exemplo-classificacao-1.svg" alt="Exemplos" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/fragmentacao-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/fragmentacao-light.svg">
+    <img alt="Fragmentação: a review é dividida via LLM + Prompt em fragmentos independentes contendo resumo, categoria (ABSA ou DEV), tópico e score" src="assets/fragmentacao-light.svg" width="500">
+  </picture>
 </p>
 
-# Guia do Projeto e Observações
 
-``` text
-Projeto/
-├── Explicação do Pipeline/
-│   ├── Extação-Load/ # Problema da API Steam, Pré-processamento, Parquet
-│   ├── Transformação/
-│   │   ├── Filtragem/ # Corte, REGEX, verificação de continuidade, pré-inferência e inferência em lote.
-│	│   ├── Router/ # Determina se o pipeline continua ou não e direciona os dados para fragmentação, silver ou DLQ.
-│   │   ├── Fragmentação/ # Pré-inferência, inferência em lote e Array Struct dos fragmentos para classificação.
-│	│   ├── Router/ # Determina se o pipeline continua ou não e direciona os dados para classificação ou DLQ.
-│   │   ├── Classificação/ # Unnest dos structs, BigQuery ML + modelos remotos(Gemini embedding), direcionamento dos dados para Gold e VectorDB.
-│   ├── Otimizações-Idempotência/ # Aborda reprocessamento, retrys, gastos com IA, ingestão incremental, partição, clustering e vector index.
-└── Pipeline/
-```
+* **Categoria:**
+  * **ABSA:** Analisa o sentimento dos jogadores com base nos aspectos do jogo (IA, mapa, conteúdo, performance, bugs, multiplayer, etc.).
+  * **DEV:** Todo relato de problema que possui algum tipo de causador identificado.
+* **Tópico:** IA, conteúdo, balanceamento, bugs, multiplayer, transparência, sugestões e outros tópicos. 
+* **Score:** Polaridade associada ao fato isolado (1, -1 ou 0).
 
-A arquitetura foi projetada para ser eficiente com os recursos de IA e Embeddings, além de ser imdepotente. Os recursos de inferência são utilizados apenas se houver reviews marcadas como relevantes. 
+> O relato é normalizado para otimizar a criação dos embeddings que serão usados na classificação. Categoria, tópico e score serão os campos que vão filtrar o vectorDB.
+
+## Classificação:
+Para entender melhor o processo de classificação, dividimos o fluxo em três pilares: **assuntos conhecidos**, **assuntos desconhecidos** e a **atuação do Vector DB**.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/classificacao-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="assets/classificacao-light.webp">
+    <img alt="Classificação: fragmentos novos são embedados, comparados ao VectorDB e seguem para Gold e Cofre de embeddings (problema conhecido) ou para o RAG (problema desconhecido)" src="assets/classificacao-light.webp" width="830">
+  </picture>
+</p>
+
+
+### 1. Assuntos Conhecidos
+* **Funcionamento:** Ao entrar no processo de cálculo, o fragmento é comparado com *reviews* já classificadas no Vector DB. Se a distância semântica for muito próxima, ele herda os metadados existentes (um texto-resumo do problema ou situação).
+* **Objetivo:** Evitar duplicidade nas tabelas finais. Problemas idênticos, mas escritos de formas diferentes, são consolidados sob o mesmo resumo de referência, garantindo uma única entrada padronizada.
+
+### 2. Assuntos Desconhecidos
+* **Funcionamento:** Quando o fragmento não atinge proximidade semântica suficiente com a referência mais próxima, ele segue pelo fluxo de **RAG**.
+* **Objetivo:** O fragmento recebe um novo metadado com seu próprio texto-resumo e é inserido como uma nova referência no Vector DB. Dessa forma, o assunto desconhecido passa a integrar a base de conhecidos para futuras comparações.
+
+### 3. Atuação do Vector DB
+* **Papel:** Armazenar as referências validadas para testar os novos fragmentos que chegam ao sistema.
+* **Estratégia de Filtragem:** Utilizar **categoria**, **tópico** e **score** como filtros prévios de busca. Isso garante que o fragmento seja comparado apenas com conteúdos equivalentes, evitando falsos positivos por mera proximidade semântica (como confundir um problema de *conteúdo* com uma de *sugestão*).
