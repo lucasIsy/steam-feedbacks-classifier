@@ -74,7 +74,7 @@ Para a classificação funcionar de forma eficiente, é necessário tornar cada 
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/fragmentacao-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="assets/fragmentacao-light.svg">
-    <img alt="Fragmentação: a review é dividida via LLM + Prompt em fragmentos independentes contendo resumo, categoria (ABSA ou DEV), tópico e score" src="assets/fragmentacao-light.svg" width="500">
+    <img alt="Fragmentação: a review é dividida via LLM + Prompt em fragmentos independentes contendo resumo, categoria (ABSA ou DEV), tópico e score" src="assets/fragmentacao-light.svg" width="550">
   </picture>
 </p>
 
@@ -98,15 +98,22 @@ Para entender melhor o processo de classificação, dividimos o fluxo em três p
   </picture>
 </p>
 
+### Observações
 
-### 1. Assuntos Conhecidos
-* **Funcionamento:** Ao entrar no processo de cálculo, o fragmento é comparado com *reviews* já classificadas no Vector DB. Se a distância semântica for muito próxima, ele herda os metadados existentes (um texto-resumo do problema ou situação).
-* **Objetivo:** Evitar duplicidade nas tabelas finais. Problemas idênticos, mas escritos de formas diferentes, são consolidados sob o mesmo resumo de referência, garantindo uma única entrada padronizada.
+* **Vetorização:** Na classificação, o resumo do fragmento é transformado em *embedding*.
+* **Necessidade de filtro:** Sem filtrar o *vector DB*, um fragmento sobre "conteúdo" seria comparado com outro de "sugestão", gerando erros. Cada *review* deve ser comparada apenas com referências da mesma combinação de **categoria**, **tópico** e **score** no *vector DB*.
+* **Gargalo individual:** Consultar o banco para cada fragmento isolado deixa o fluxo lento — 1.000 *reviews* exigiriam 1.000 filtragens separadas. Para isso, é necessário fazer uma filtragem e cálculo em lote.
+* **Cálculo em lote:** Agrupamos os fragmentos com a mesma combinação de **categoria**, **tópico** e **score**. O *vector DB* é filtrado uma única vez por combinação, comparando todo o grupo de uma vez contra as referências equivalentes.
 
-### 2. Assuntos Desconhecidos
-* **Funcionamento:** Quando o fragmento não atinge proximidade semântica suficiente com a referência mais próxima, ele segue pelo fluxo de **RAG**.
-* **Objetivo:** O fragmento recebe um novo metadado com seu próprio texto-resumo e é inserido como uma nova referência no Vector DB. Dessa forma, o assunto desconhecido passa a integrar a base de conhecidos para futuras comparações.
+### Como funciona o cálculo?
 
-### 3. Atuação do Vector DB
-* **Papel:** Armazenar as referências validadas para testar os novos fragmentos que chegam ao sistema.
-* **Estratégia de Filtragem:** Utilizar **categoria**, **tópico** e **score** como filtros prévios de busca. Isso garante que o fragmento seja comparado apenas com conteúdos equivalentes, evitando falsos positivos por mera proximidade semântica (como confundir um problema de *conteúdo* com uma de *sugestão*).
+Ao entrar no cálculo, o fragmento é comparado com referências já classificadas no *vector DB*. Se houver alta proximidade semântica dentro da mesma combinação de metadados (**categoria**, **tópico** e **score**), ele herda o `resume_id` existente.
+
+> **O que é `resume_id`?**  
+> É o identificador único de um resumo de problema, agrupando relatos sobre o mesmo assunto mesmo quando escritos de formas diferentes. Assim, caso seja necessário alterar a descrição de um problema no futuro, basta atualizá-la diretamente na tabela dimensão de `resume_id`.
+
+### Caminhos: Assuntos Conhecidos e Desconhecidos
+
+* **Assunto Conhecido (Caminho Rápido):** Quando o fragmento apresenta alta proximidade semântica com uma referência já classificada, ele herda o `resume_id` existente e apenas atualiza as métricas daquele problema (por exemplo, elevando um problema de conteúdo de 10 para 15 ocorrências).
+* **Assunto Desconhecido (Caminho via RAG):** Quando não há proximidade semântica segura com nenhuma referência, o fragmento segue para o fluxo de RAG, que resgata as *reviews* mais próximas dentro da mesma combinação de metadados (**categoria**, **tópico** e **score**) como contexto para gerar um novo `resume_id`.
+* **Retroalimentação do Vector DB:** O novo `resume_id` gerado é salvo no banco vetorial como referência, garantindo que os próximos fragmentos sobre o mesmo assunto entrem diretamente pelo caminho rápido.
